@@ -1,5 +1,6 @@
-#!/bin/env bash
+#!/bin/bash
 
+id_file="/tmp/brightness_notification_id"
 icon="/usr/share/icons/Qogir/symbolic/status/night-light-symbolic.svg"
 
 case "$1" in
@@ -14,4 +15,19 @@ esac
 IFS=',' read -r _ _ _ current_value _ < <(brightnessctl -m)
 current_value="${current_value%\%}"
 
-notify-send "Brightness" -h int:value:"$current_value" -i "$icon"
+notification_id=0
+
+if [[ -f "$id_file" ]]; then
+    notification_id=$(cat "$id_file")
+fi
+
+notification_id=$(
+    notify-send \
+        --print-id \
+        --replace-id="$notification_id" \
+        "Brightness" \
+        -h int:value:"$current_value" \
+        -i "$icon"
+)
+
+echo "$notification_id" > "$id_file"

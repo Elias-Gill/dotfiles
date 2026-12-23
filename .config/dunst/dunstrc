@@ -2,81 +2,107 @@
     context = ctrl+shift+c
 
 [global]
-    transparency = 0
-    frame_width = 1
-    separator_height = 4
-    font = Noto Sans 10.5
-    markup = full
-    format = "<span foreground='#eeeeee'>%s</span> %p\n%b"
-    corner_radius = 6
-
-    # --- TEMA OLD ---
-    # separator_color = #ffffff
-    # frame_color = "#282a36"
-    # --- Dracula -- 
-    # separator_color= frame
-    # frame_color = "#788388"
-    # --- Catppucin -- 
-    frame_color = "#8AADF4"
-    frame_color = "#555555"
-    separator_color = "#ff000000"
-
-    # ---------- OTRAS COSAS ----------------
-    # Sort messages by urgency.
-    sort = yes
-    # Show how many messages are currently hidden (because of geometry).
-    indicate_hidden = yes
-    # geometry = "0x4-40+40"
-
-    # "left", "center" and "right".
-    alignment = left
-    show_age_threshold = 60
-    
-    word_wrap = no
-    ignore_newline = no
-    progress_bar = true
-    shrink = no
-    
-    idle_threshold = 60 
+    # General
     monitor = 0
-    follow = keyboard # or mouse
-    
-    # Should a notification popped up from history be sticky or timeout
+    follow = keyboard
+    sort = yes
+    indicate_hidden = yes
+    transparency = 0
+
+    # Typography
+    font = Noto Sans 9
+    markup = full
+    format = "<span foreground='#e5e9f0'>%s</span> %p\n<span foreground='#a5adbd'>%b</span>"
+    alignment = left
+    word_wrap = yes
+    ignore_newline = no
+    show_age_threshold = 60
+
+    # Dimensions
+    width = (280, 340)
+    height = (0, 180)
+    origin = top-right
+    offset = (12, 32)
+    scale = 0
+    shrink = yes
+    padding = 9
+    horizontal_padding = 10
+    line_height = 0
+
+    # Appearance
+    corner_radius = 5
+    frame_width = 1
+    separator_height = 1
+    separator_color = "#00000000"
+
+    # Progress
+    progress_bar = true
+    progress_bar_height = 3
+    progress_bar_frame_width = 0
+    progress_bar_min_width = 120
+    progress_bar_max_width = 300
+
+    # Icons
+    icon_position = left
+    icon_path = /usr/share/icons/Papirus/16x16/status/:/usr/share/icons/Papirus/16x16/devices/:/usr/share/icons/Papirus/16x16/apps/:/usr/share/icons/Papirus/16x16/actions/
+    max_icon_size = 32
+
+    # Behavior
+    idle_threshold = 60
     sticky_history = yes
     history_length = 20
-    
-    # Display indicators for URLs (U) and actions (A).
     show_indicators = yes
-    
-    # This adds empty space above and under the text.
-    line_height = 0
-    padding = 8
-    horizontal_padding = 10
-    
-    # This is mainly for error detection
-    # bounce_freq = 5
-    # startup_notification = false
-    
-    # dmenu path.
-    dmenu = /usr/bin/dmenu -p dunst:
-    # Browser for opening urls in context menu.
-    browser = /usr/bin/firefox
-    # Context menu keybind.
-    mouse_right_click = context
     enable_posix_regex = true
 
-    # icons
-    icon_position = left # left/right/off
-    icon_path = /usr/share/icons/Papirus/16x16/status/:/usr/share/icons/Papirus/16x16/devices/:/usr/share/icons/Papirus/16x16/apps/:/usr/share/icons/Papirus/16x16/actions/
-    max_icon_size = 64
+    # Interaction
+    dmenu = /usr/bin/dmenu -p dunst:
+    browser = /usr/bin/firefox
+    mouse_right_click = context
 
-    # -------- [shortcuts] ---------
-    # Close notification.
-    close = mod1+space
-    close_all = ctrl+mod1+space
-    history = ctrl+mod4+h 
-    # Context menu.
-    context = ctrl+mod1+c
+    # Shortcuts
+    close = ctrl+mod4+space
+    history = ctrl+mod4+h
+    context = ctrl+mod4+c
+
+[experimental]
+    per_monitor_dpi = true
+
+[urgency_low]
+    timeout = 5
+    background = "#20242e"
+    foreground = "#a5adbd"
+    frame_color = "#343b49"
+
+[urgency_normal]
+    timeout = 7
+    background = "#20242e"
+    foreground = "#e5e9f0"
+    frame_color = "#414b5e"
+
+[urgency_critical]
+    timeout = 0
+    background = "#29212a"
+    foreground = "#f0e5e9"
+    frame_color = "#c46b7b"
+    new_icon = /usr/share/icons/Papirus/16x16/apps/bell.svg
+    script = /home/elias/.config/dunst/scripts/critical
+
+# -------- APPS SPECIFIC -------
+
+[pomo_start]
+    summary = ".*Pomodoro.*resuming.*"
+
+[pomo_stop]
+    summary = ".*Pomodoro.*paused.*"
+
+[startup]
+    appname = startup
+
+[firefox]
+    appname = firefox
+    new_icon = /usr/share/icons/Papirus/16x16/apps/firefox-default.svg
+
+# vim: ft=cfg
 
 [experimental]
     # Calculate the dpi to use on a per-monitor basis.

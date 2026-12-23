@@ -25,14 +25,16 @@ floating_modifier $mod
 ###################################
 
 bindsym $mod+bracketright exec --no-startup-id ~/.config/i3/scripts/volume "up"
+bindsym XF86AudioRaiseVolume exec --no-startup-id ~/.config/i3/scripts/volume "up"
 bindsym $mod+bracketleft exec --no-startup-id ~/.config/i3/scripts/volume "down"
-bindsym XF86AudioPlay exec playerctl play-pause
-bindsym XF86AudioNext exec playerctl next
-bindsym XF86AudioPrev exec playerctl previous
-bindsym XF86AudioStop exec playerctl stop
+bindsym XF86AudioLowerVolume exec --no-startup-id ~/.config/i3/scripts/volume "down"
+
+bindsym XF86AudioPlay exec ~/.config/i3/scripts/volume "pause"
+bindsym XF86AudioNext exec ~/.config/i3/scripts/volume "next"
+bindsym XF86AudioPrev exec ~/.config/i3/scripts/volume "prev"
 
 # screenshots
-bindsym Print exec --no-startup-id i3scrot
+bindsym Print --release exec --no-startup-id i3scrot
 bindsym Ctrl+Print --release exec --no-startup-id i3scrot -w
 bindsym Shift+Print --release exec --no-startup-id i3scrot -s
 bindsym Ctrl+Shift+Print --release exec --no-startup-id scrot --select - | xclip -selection clipboard -t image/png -i
@@ -58,7 +60,7 @@ exec --no-startup-id /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1
 # applets
 exec --no-startup-id clipit
 exec --no-startup-id nm-applet
-exec --no-startup-id pa-applet
+exec --no-startup-id pa-applet --disable-key-grabbing
 exec --no-startup-id blueman-applet
 
 # exec --no-startup-id "sudo tlp start"

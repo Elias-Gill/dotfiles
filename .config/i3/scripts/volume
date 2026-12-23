@@ -1,21 +1,94 @@
-#!/bin/env bash
+#!/bin/bash
 
-icon="/usr/share/icons/Qogir/symbolic/status/audio-volume-high-symbolic.svg"
+icon_dir="/usr/share/icons/Qogir/symbolic/status"
+
+notify() {
+    local id_file="$1"
+    local title="$2"
+    local icon="$3"
+    shift 3
+
+    local notification_id=0
+
+    if [[ -f "$id_file" ]]; then
+        notification_id=$(<"$id_file")
+    fi
+
+    notification_id=$(
+        notify-send \
+            --print-id \
+            --replace-id="$notification_id" \
+            "$title" \
+            -i "$icon" \
+            "$@"
+    )
+
+    if [[ -n "$notification_id" ]]; then
+        echo "$notification_id" > "$id_file"
+    fi
+}
 
 case "$1" in
     up)
         amixer sset Master playback 2%+ > /dev/null
+        current_value=$(
+            amixer sget Master |
+            grep -o '[0-9]\+%' |
+            head -n1 |
+            tr -d '%'
+        )
+
+        notify "$volume_id_file" "Volume" \
+            "$icon_dir/audio-volume-high-symbolic.svg" \
+            -h int:value:"$current_value"
         ;;
+
     down)
         amixer sset Master playback 2%- > /dev/null
+        current_value=$(
+            amixer sget Master |
+            grep -o '[0-9]\+%' |
+            head -n1 |
+            tr -d '%'
+        )
+
+        notify "$volume_id_file" "Volume" \
+            "$icon_dir/audio-volume-high-symbolic.svg" \
+            -h int:value:"$current_value"
+        ;;
+
+    pause)
+        playerctl play-pause || exit 1
+
+        if [[ "$(playerctl status 2>/dev/null)" == "Playing" ]]; then
+            notify "$media_id_file" "Playing" \
+                "$icon_dir/slideshow-play-symbolic.svg"
+        else
+            notify "$media_id_file" "Paused" \
+                "$icon_dir/slideshow-pause-symbolic.svg"
+        fi
+        ;;
+
+    next)
+        playerctl next || exit 1
+        notify "$media_id_file" "Next track" \
+            "$icon_dir/media-playlist-consecutive-symbolic.svg"
+        ;;
+
+    prev)
+        playerctl previous || exit 1
+        notify "$media_id_file" "Previous track" \
+            "$icon_dir/media-playlist-consecutive-symbolic-rtl.svg"
+        ;;
+
+    stop)
+        playerctl stop || exit 1
+        notify "$media_id_file" "Stopped" \
+            "$icon_dir/gser-icon-stopped-symbolic.svg"
+        ;;
+
+    *)
+        echo "Usage: $0 {up|down|pause|continue|next|prev|stop}" >&2
+        exit 1
         ;;
 esac
-
-current_value=$(
-    amixer sget Master |
-    grep -o '[0-9]\+%' |
-    head -n1 |
-    tr -d '%'
-)
-
-notify-send "Volume" -h int:value:"$current_value" -i "$icon"
