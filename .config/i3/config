@@ -63,15 +63,15 @@ exec --no-startup-id nm-applet
 exec --no-startup-id pa-applet --disable-key-grabbing
 exec --no-startup-id blueman-applet
 
-# exec --no-startup-id "sudo tlp start"
-# exec --no-startup-id xfce4-power-manager
-# exec --no-startup-id start-pulseaudio-x11
-# exec --no-startup-id volumeicon
-# exec --no-startup-id picom -b --config=/home/elias/picom/picom.conf
+exec --no-startup-id picom -b
 # exec --no-startup-id nitrogen --restore; sleep 1; picom -b
 # exec --no-startup-id start_conky_maia
 # exec --no-startup-id ~/.config/i3/scripts/presentation-mode
 # exec --no-startup-id ~/.local/bin/screen_monitor
+# exec --no-startup-id "sudo tlp start"
+# exec --no-startup-id xfce4-power-manager
+# exec --no-startup-id start-pulseaudio-x11
+# exec --no-startup-id volumeicon
 
 #####################
 ###  Keybyndings  ###
@@ -249,9 +249,10 @@ assign [title="Zen Twilight"] $ws1
 assign [class="google-chrome-stable"] $ws3
 assign [title="main-terminal"] $ws2
 assign [class="obsidian"] $ws4
-for_window [class="obsidian"] border pixel 1
 assign [class="LibreOffice"] $ws6
 assign [class="OnlyOffice"] $ws6
+
+for_window [class="obsidian"] border pixel 1
 
 # Open specific applications in floating mode
 for_window [title="alsamixer"] floating enable border pixel 1

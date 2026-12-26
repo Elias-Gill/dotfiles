@@ -1,3 +1,4 @@
+# vim: ft=cfg
 [shortcuts]
     context = ctrl+shift+c
 
@@ -30,7 +31,7 @@
     line_height = 0
 
     # Appearance
-    corner_radius = 5
+    corner_radius = 3
     frame_width = 1
     separator_height = 1
     separator_color = "#00000000"
@@ -102,56 +103,29 @@
     appname = firefox
     new_icon = /usr/share/icons/Papirus/16x16/apps/firefox-default.svg
 
-# vim: ft=cfg
-
 [experimental]
-    # Calculate the dpi to use on a per-monitor basis.
     per_monitor_dpi = true
 
 [urgency_low]
     timeout = 6
-
-    # --- Dracula ---
     background = "#282a36"
     foreground = "#6272a4"
-    # --- TEMA OLD ---
-    # background = "#343434"
-    # foreground = "#ffffff"
-    # --- Catppucin ---
-    # background = "#24273A"
-    # foreground = "#CAD3F5"
 
 [urgency_normal]
     timeout = 10
-    # new_icon = /path/to/icon
-
-    # --- Dracula ---
     background = "#282a36"
-    # foreground = "#bd93f9"
-    # --- TEMA OLD ---
-    # background = "#343434"
-    # foreground = "#ffffff"
     frame_color = "#075d97#"
-    # --- Catppucin ---
-    # background = "#24273A"
     foreground = "#F5A97F"
+    # new_icon = /path/to/icon
 
 [urgency_critical]
     timeout = 35
     new_icon = /usr/share/icons/Papirus/16x16/apps/bell.svg
     script = /home/elias/.config/dunst/scripts/critical
-
-    # --- Dracula ---
-    # background = "#ff5555"
     foreground = "#f8f8f2"
     frame_color = "#ff5555"
-    # --- TEMA OLD ---
-    # frame_color = "#FF1F6F"
-    # foreground = "#ffffff"
-    # --- Catppucin ---
     background = "#24273A"
     foreground = "#CAD3F5"
-    # frame_color = "#F5A97F"
 
 # -------- APPS SPECIFIC -------
 [pomo_start]
@@ -159,10 +133,6 @@
 
 [pomo_stop]
     summary = ".*Pomodoro.*paused.*"
-
-[startup]
-    appname = startup
-    # script = /home/elias/.config/dunst/scripts/startup
 
 [firefox]
     appname = firefox

@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
+
 import os
 import re
+import subprocess
 import sys
-from pathlib import Path
-from subprocess import check_output, run
 
-# Configuración de iconos de FontAwesome para la Laptop
+from pathlib import Path
+
+
+# ---------------------------------------------------------------------------
+# Configuration
+# ---------------------------------------------------------------------------
+
 ICONS = {
     "Discharging": "<span font='FontAwesome'></span>",
     "Charging": "<span color='gray'><span font='FontAwesome'></span></span>",
@@ -13,7 +19,6 @@ ICONS = {
     "Unknown": "<span font='FontAwesome'></span> <span font='FontAwesome'></span>",
 }
 
-# Iconos por categoría de dispositivo
 DEVICE_ICONS = {
     "headset": "🎧",
     "laptop": "💻",
@@ -51,232 +56,408 @@ COLOR_RANGES = [
     (100, "#E5E9F0"),
 ]
 
+POWER_SUPPLY = Path("/sys/class/power_supply")
+COMMAND_TIMEOUT = 3
+
+
+# ---------------------------------------------------------------------------
+# Utilities
+# ---------------------------------------------------------------------------
+
+def command_output(command, timeout=COMMAND_TIMEOUT):
+    try:
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=True,
+        )
+    except (subprocess.SubprocessError, OSError):
+        return None
+
+    return result.stdout.strip()
+
+
+def read_file(path):
+    try:
+        return path.read_text().strip()
+    except (OSError, ValueError):
+        return None
+
 
 def get_color(percent, state):
     if state == "Charging":
         return "white"
-    for limit, hex_color in COLOR_RANGES:
+
+    for limit, color in COLOR_RANGES:
         if percent <= limit:
-            return hex_color
+            return color
+
     return "#E5E9F0"
 
 
-def get_laptop_battery_info():
-    """Obtiene información de la batería de la laptop exclusivamente vía sysfs/acpi."""
-    power_supply = Path("/sys/class/power_supply")
-    bat_dirs = sorted(list(power_supply.glob("BAT*")))
+def normalize_state(state):
+    states = {
+        "charging": "Charging",
+        "discharging": "Discharging",
+        "full": "Full",
+        "not charging": "Unknown",
+    }
 
-    if bat_dirs:
-        percentages = []
-        states = []
-        for bat in bat_dirs:
-            try:
-                cap_file = bat / "capacity"
-                stat_file = bat / "status"
-                if cap_file.exists():
-                    percentages.append(int(cap_file.read_text().strip()))
-                if stat_file.exists():
-                    states.append(stat_file.read_text().strip())
-            except Exception:
-                pass
-
-        if percentages:
-            avg_percent = sum(percentages) // len(percentages)
-            main_state = states[0] if states else "Unknown"
-
-            timeleft = ""
-            try:
-                acpi_out = check_output(["acpi"], universal_newlines=True).strip()
-                match = re.search(r"Battery \d+:.*?, \d+%(?:, (\d+:\d+))?", acpi_out)
-                if match and match.group(1):
-                    timeleft = match.group(1)
-            except Exception:
-                pass
-
-            return main_state, avg_percent, timeleft
-
-    return None, 100, ""
+    return states.get(state.lower(), "Unknown")
 
 
-def classify_device(name_or_type):
-    """Determina la categoría e icono del periférico."""
-    text = name_or_type.lower()
+# ---------------------------------------------------------------------------
+# Device classification
+# ---------------------------------------------------------------------------
 
-    if any(k in text for k in ["headset", "headphone", "earbud", "audio_headset", "buds", "airpods", "auricular"]):
-        return "headset", DEVICE_ICONS["headset"]
+DEVICE_KEYWORDS = {
+    "headset": (
+        "headset", "headphone", "earbud", "audio_headset",
+        "buds", "airpods", "auricular",
+    ),
+    "gamepad": (
+        "gamepad", "controller", "gaming_input", "ps3", "ps4",
+        "ds4", "dualshock", "dualsense", "sony", "xbox", "joystick",
+    ),
+    "speaker": (
+        "speaker", "soundbar", "altavoz", "parlante",
+    ),
+    "mouse": (
+        "mouse", "raton", "trackball",
+    ),
+    "keyboard": (
+        "keyboard", "teclado",
+    ),
+    "phone": (
+        "phone", "smartphone", "android", "iphone",
+    ),
+}
 
-    if any(k in text for k in ["gamepad", "controller", "gaming_input", "ps3", "ps4", "ds4", "dualshock", "dualsense", "sony", "xbox", "joystick"]):
-        return "gamepad", DEVICE_ICONS["gamepad"]
 
-    if any(k in text for k in ["speaker", "soundbar", "altavoz", "parlante"]):
-        return "speaker", DEVICE_ICONS["speaker"]
+def classify_device(name):
+    name = name.lower()
 
-    if any(k in text for k in ["mouse", "raton", "trackball"]):
-        return "mouse", DEVICE_ICONS["mouse"]
-
-    if any(k in text for k in ["keyboard", "teclado"]):
-        return "keyboard", DEVICE_ICONS["keyboard"]
-
-    if any(k in text for k in ["phone", "smartphone", "android", "iphone"]):
-        return "phone", DEVICE_ICONS["phone"]
+    for category, keywords in DEVICE_KEYWORDS.items():
+        if any(keyword in name for keyword in keywords):
+            return category, DEVICE_ICONS[category]
 
     return "generic", DEVICE_ICONS["generic"]
 
 
-def get_external_devices_info():
-    """Retorna periféricos externos filtrando DisplayDevice, baterías internas y duplicados."""
-    devices = []
-    seen_keys = set()  # Para evitar duplicar por (porcentaje, categoría)
+# ---------------------------------------------------------------------------
+# Bluetooth
+# ---------------------------------------------------------------------------
 
-    # 1. Escaneo vía UPower
-    try:
-        upower_out = check_output(["upower", "-e"], universal_newlines=True).splitlines()
-        for dev_path in upower_out:
-            path_lower = dev_path.lower()
+def get_bluetooth_address(native_path):
+    match = re.search(
+        r"/org/bluez/hci\d+/dev_([A-Fa-f0-9_]+)",
+        native_path,
+    )
 
-            # FILTRO: Ignorar baterías de laptop, adaptadores de corriente y DisplayDevice
-            if any(ignore in path_lower for ignore in ["displaydevice", "line_power", "battery_bat", "laptop_battery"]):
+    if not match:
+        return None
+
+    return match.group(1).replace("_", ":")
+
+
+def is_bluetooth_connected(address):
+    output = command_output(
+        ["bluetoothctl", "info", address]
+    )
+
+    if output is None:
+        return False
+
+    match = re.search(
+        r"^\s*Connected:\s*(yes|no)\s*$",
+        output,
+        re.MULTILINE | re.IGNORECASE,
+    )
+
+    return bool(match and match.group(1).lower() == "yes")
+
+
+# ---------------------------------------------------------------------------
+# Laptop battery
+# ---------------------------------------------------------------------------
+
+def get_laptop_battery_info():
+    batteries = sorted(POWER_SUPPLY.glob("BAT*"))
+
+    percentages = []
+    states = []
+
+    for battery in batteries:
+        capacity = read_file(battery / "capacity")
+        status = read_file(battery / "status")
+
+        if capacity is not None:
+            try:
+                percentages.append(int(capacity))
+            except ValueError:
                 continue
 
-            info = check_output(["upower", "-i", dev_path], universal_newlines=True)
-            
-            # Doble chequeo para descartar DisplayDevice o Baterías del sistema dentro de la info
-            if "native-path:          DisplayDevice" in info or "model:                  Laptop Battery" in info:
-                continue
+        if status:
+            states.append(normalize_state(status))
 
-            percentage_match = re.search(r"percentage:\s+(\d+)%", info)
-            model_match = re.search(r"model:\s+(.+)", info)
-            vendor_match = re.search(r"vendor:\s+(.+)", info)
-            state_match = re.search(r"state:\s+(\w+)", info)
+    if not percentages:
+        return None, None, ""
 
-            if percentage_match:
-                percent = int(percentage_match.group(1))
-                state = state_match.group(1).capitalize() if state_match else "Discharging"
+    percentage = sum(percentages) // len(percentages)
+    state = states[0] if states else "Unknown"
 
-                vendor = vendor_match.group(1).strip() if vendor_match else ""
-                model = model_match.group(1).strip() if model_match else ""
+    timeleft = ""
 
-                if vendor and model and not model.lower().startswith(vendor.lower()):
-                    full_name = f"{vendor} {model}"
-                elif model:
-                    full_name = model
-                else:
-                    full_name = dev_path.split("/")[-1]
+    acpi_output = command_output(["acpi"])
 
-                category, icon = classify_device(f"{dev_path} {full_name}")
+    if acpi_output:
+        match = re.search(
+            r"Battery \d+:.*?,\s*\d+%,\s*(\d+:\d+)",
+            acpi_output,
+        )
 
-                # Generar clave única para evitar que el mismo dispositivo aparezca 2 veces
-                dedup_key = (category, percent)
-                if dedup_key not in seen_keys:
-                    seen_keys.add(dedup_key)
-                    devices.append({
-                        "id": dev_path,
-                        "name": full_name,
-                        "category": category,
-                        "icon": icon,
-                        "state": state,
-                        "percent": percent
-                    })
-    except Exception:
-        pass
+        if match:
+            timeleft = match.group(1)
 
-    # 2. Escaneo complementario vía sysfs (/sys/class/power_supply)
-    power_supply = Path("/sys/class/power_supply")
-    if power_supply.exists():
-        for dev in power_supply.iterdir():
-            dev_name = dev.name.lower()
+    return state, percentage, timeleft
 
-            if dev_name.startswith("bat") or "displaydevice" in dev_name:
-                continue
 
-            cap_file = dev / "capacity"
-            stat_file = dev / "status"
-            type_file = dev / "type"
-            model_file = dev / "model_name"
+# ---------------------------------------------------------------------------
+# External devices
+# ---------------------------------------------------------------------------
 
-            if cap_file.exists():
-                try:
-                    percent = int(cap_file.read_text().strip())
-                    state = stat_file.read_text().strip() if stat_file.exists() else "Discharging"
-                    dev_type_str = type_file.read_text().strip() if type_file.exists() else ""
+def make_device(device_id, name, percent, state):
+    category, icon = classify_device(f"{device_id} {name}")
 
-                    if model_file.exists():
-                        full_name = model_file.read_text().strip()
-                    else:
-                        full_name = dev.name.replace("_", " ").title()
+    return {
+        "id": device_id,
+        "name": name,
+        "category": category,
+        "icon": icon,
+        "state": normalize_state(state),
+        "percent": percent,
+    }
 
-                    category, icon = classify_device(f"{dev_name} {dev_type_str} {full_name}")
 
-                    dedup_key = (category, percent)
-                    if dedup_key not in seen_keys:
-                        seen_keys.add(dedup_key)
-                        devices.append({
-                            "id": dev_name,
-                            "name": full_name,
-                            "category": category,
-                            "icon": icon,
-                            "state": state,
-                            "percent": percent
-                        })
-                except ValueError:
-                    pass
+def get_upower_devices():
+    devices = {}
+
+    output = command_output(["upower", "-e"])
+
+    if not output:
+        return devices
+
+    for device_path in output.splitlines():
+        path_lower = device_path.lower()
+
+        if any(value in path_lower for value in (
+            "displaydevice",
+            "line_power",
+            "battery_bat",
+            "laptop_battery",
+        )):
+            continue
+
+        info = command_output(["upower", "-i", device_path])
+
+        if not info:
+            continue
+
+        if "battery-missing-symbolic" in info:
+            continue
+
+        if re.search(
+            r"native-path:\s+DisplayDevice",
+            info,
+            re.IGNORECASE,
+        ):
+            continue
+
+        native_match = re.search(
+            r"native-path:\s+(.+)",
+            info,
+        )
+
+        native_path = native_match.group(1).strip() if native_match else ""
+
+        address = get_bluetooth_address(native_path)
+
+        # UPower puede conservar información de dispositivos Bluetooth
+        # desconectados. Comprobamos su estado directamente en BlueZ.
+        if address and not is_bluetooth_connected(address):
+            continue
+
+        percentage_match = re.search(
+            r"percentage:\s+(\d+)%",
+            info,
+        )
+
+        if not percentage_match:
+            continue
+
+        model_match = re.search(r"model:\s+(.+)", info)
+        vendor_match = re.search(r"vendor:\s+(.+)", info)
+        state_match = re.search(r"state:\s+(\w+)", info)
+
+        percent = int(percentage_match.group(1))
+
+        model = model_match.group(1).strip() if model_match else ""
+        vendor = vendor_match.group(1).strip() if vendor_match else ""
+
+        if vendor and model and not model.lower().startswith(vendor.lower()):
+            name = f"{vendor} {model}"
+        elif model:
+            name = model
+        else:
+            name = device_path.split("/")[-1]
+
+        state = state_match.group(1) if state_match else "Unknown"
+
+        device_id = address or native_path or device_path
+
+        devices[device_id] = make_device(
+            device_id,
+            name,
+            percent,
+            state,
+        )
 
     return devices
 
+
+def get_sysfs_devices(existing_devices):
+    devices = {}
+
+    if not POWER_SUPPLY.exists():
+        return devices
+
+    for device in POWER_SUPPLY.iterdir():
+        name = device.name.lower()
+
+        if name.startswith("bat"):
+            continue
+
+        capacity = read_file(device / "capacity")
+
+        if capacity is None:
+            continue
+
+        try:
+            percent = int(capacity)
+        except ValueError:
+            continue
+
+        status = read_file(device / "status") or "Unknown"
+        model = read_file(device / "model_name") or device.name
+
+        # Los dispositivos Bluetooth ya son gestionados por UPower.
+        # No debemos reintroducir registros obsoletos desde sysfs.
+        if "bluetooth" in name:
+            continue
+
+        if device.name in existing_devices:
+            continue
+
+        devices[device.name] = make_device(
+            device.name,
+            model,
+            percent,
+            status,
+        )
+
+    return devices
+
+
+def get_external_devices_info():
+    devices = get_upower_devices()
+
+    # sysfs es una fuente complementaria, no una segunda lista independiente.
+    devices.update(get_sysfs_devices(devices))
+
+    return list(devices.values())
+
+
+# ---------------------------------------------------------------------------
+# Notifications
+# ---------------------------------------------------------------------------
 
 def send_notification(lap_state, lap_percent, timeleft, ext_devices):
     lines = []
 
     if lap_state is not None:
-        lines.append(f"{DEVICE_ICONS['laptop']} Laptop")
-        lines.append(f"      Carga: {lap_percent}% ({lap_state})")
-        if timeleft:
-            lines.append(f"      Restante: {timeleft}hs")
+        lines.append("Laptop")
+        lines.append(f"   Carga: {lap_percent}% ({lap_state})")
 
-    if ext_devices:
+        if timeleft:
+            lines.append(f"   Restante: {timeleft}hs")
+
+    for device in ext_devices:
         if lines:
-            lines.append("\n")
-        for dev in ext_devices:
-            lines.append(f"{dev['icon']} {dev['name']}")
-            lines.append(f"   └─ Carga: {dev['percent']}% ({dev['state']})")
+            lines.append("")
+
+        lines.append(f"{device['icon']} {device['name']}")
+        lines.append(
+            f"   └─ Carga: {device['percent']}% ({device['state']})"
+        )
 
     if not lines:
-        lines = ["No hay baterías detectadas"]
+        lines.append("No hay baterías detectadas")
 
-    box = ""
-    for line in lines:
-        box += f"   {line}\n"
+    body = "\n".join(lines)
 
-    run(
+    subprocess.run(
         [
             "notify-send",
+            "--",
             "Estado de Baterías:",
-            f"<body><tt><span face='monospace'>{box}</span></tt></body>",
-        ]
+            body,
+        ],
+        check=False,
     )
 
+
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
 
 def main():
     lap_state, lap_percent, timeleft = get_laptop_battery_info()
     ext_devices = get_external_devices_info()
 
     if os.environ.get("BLOCK_BUTTON"):
-        send_notification(lap_state, lap_percent, timeleft, ext_devices)
+        send_notification(
+            lap_state,
+            lap_percent,
+            timeleft,
+            ext_devices,
+        )
 
     parts = []
 
-    # 1. Batería Laptop
     if lap_state is None:
-        parts.append("<span color='red'><span font='FontAwesome'></span> No battery</span>")
+        parts.append(
+            '<span color="red">'
+            '<span font="FontAwesome"></span> No battery'
+            '</span>'
+        )
     else:
-        lap_icon = ICONS.get(lap_state, ICONS["Unknown"])
-        lap_color = get_color(lap_percent, lap_state)
-        parts.append(f'<span color="{lap_color}">{lap_percent}% {lap_icon}</span>')
+        icon = ICONS.get(lap_state, ICONS["Unknown"])
+        color = get_color(lap_percent, lap_state)
 
-    # 2. Periféricos externos
-    for dev in ext_devices:
-        dev_color = get_color(dev["percent"], dev["state"])
-        parts.append(f'[{dev["icon"]} {dev["percent"]}%]')
+        parts.append(
+            f'<span color="{color}">{lap_percent}% {icon}</span>'
+        )
+
+    for device in ext_devices:
+        color = get_color(device["percent"], device["state"])
+
+        parts.append(
+            f'<span color="{color}">'
+            f'[{device["icon"]} {device["percent"]}%]'
+            f'</span>'
+        )
 
     fulltext = "  ".join(parts)
 

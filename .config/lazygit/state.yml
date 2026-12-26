@@ -1,9 +1,6 @@
-lastupdatecheck: 0
 recentrepos:
-    - /home/elias/Kesopy/kesopy/ESP32
+    - /home/elias/Kesopy/tukokue/server/
     - /home/elias/Proyectos/poliplanner2/
-    - /home/elias/Kesopy/tukokue/server_app/
-    - /home/elias/Kesopy/tukokue/server_app
     - /home/elias/Proyectos/poliplanner2
     - /home/elias/facultad/tesis/
     - /home/elias/facultad/tesis
@@ -13,6 +10,12 @@ recentrepos:
     - /home/elias/.config/nvim
     - /home/elias/.config/tmux
 startuppopupversion: 5
-lastversion: 0.66.3
+lastversion: 0.67.0
 customcommandshistory: []
 hidecommandlog: false
+updates:
+    lastcheck: 1798126221
+    latestversion: v0.68.0
+    skippedversion: ""
+    remindafter: 1798167600
+sidepanelsizes: {}
